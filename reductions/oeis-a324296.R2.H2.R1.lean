@@ -3,10 +3,10 @@ import OMAReductions.R_oeis_a324296_R2
 /-!
 # Decimal powers with adjacent equal digits
 
-A five-adic divisibility argument and two finite tables account for all multiples
-of 5. Multiples of 25 have a repeated adjacent digit by exponent 13. For other
-bases the remaining hypotheses use only endings modulo 100,000 which escape the
-tests on the first sixteen powers. The size guard rules out padded leading zeros.
+Every positive multiple of 5 or of 2^27 has a repeated decimal pair among the
+first sixteen powers. The bounds improve to 13 for multiples of 25, to 9 for
+multiples of 5^6 and to 7 for multiples of 5^10. An exhaustive suffix sieve
+leaves 8,524 endings modulo 1,000,000,000. All size tests refer to genuine digits.
 
 The congruence approach and the base-5 coarse exception list build on the
 computational notes of @loisperrigon on this step (note 1128129). A related
@@ -118,41 +118,189 @@ theorem multiples_five {n : ℕ} (hn : 2 ≤ n) (hd : 5 ∣ n) :
     exact ⟨j, hj, by omega, by simpa [← Nat.mul_assoc] using hit⟩
   · exact five_large m (by omega) (by simpa only [Nat.dvd_iff_mod_eq_zero] using hasFive)
 
+
+/-- Lift one residue of the multiplier at a time. Each success locates two real
+    equal digits. Each split tests all lifts modulo the next power of the radix. -/
+theorem coverPowers_sound :
+    let hitAt := fun c L r i J : ℕ =>
+      (List.range J).any fun e =>
+        let j := e+1
+        decide (10^i*100 ∣ c^j*L ∧ 10^(i+1) ≤ (c*max 1 r)^j ∧
+          ((c*r)^j / 10^i % 100) % 11 = 0)
+    let cover := fun c J radix : ℕ =>
+      Nat.rec (motive := fun _ => ℕ → ℕ → ℕ → Bool)
+        (fun L r d => hitAt c L r (d-2) J)
+        (fun _ previous L r d => hitAt c L r (d-2) J ||
+          (List.range radix).all fun t => previous (L*radix) (r+L*t) (d+1))
+    ∀ {c J radix m : ℕ}, 0 < radix → 0 < m →
+      ∀ left L r d : ℕ, m%L = r → cover c J radix left L r d = true →
+        ∃ j : ℕ, 1 ≤ j ∧ j ≤ J ∧ HasRepeat ((c*m)^j) := by
+  intro hitAt cover c J radix m hp hm
+  have certified {L r i : ℕ} (hr : m%L = r) (h : hitAt c L r i J = true) :
+      ∃ j : ℕ, 1 ≤ j ∧ j ≤ J ∧ HasRepeat ((c*m)^j) := by
+    obtain ⟨e, he, good⟩ := List.any_eq_true.mp h
+    have heJ := List.mem_range.mp he
+    obtain ⟨hd, hlen, hb⟩ := of_decide_eq_true good
+    have hrle : r ≤ m := hr ▸ Nat.mod_le m L
+    have bound := Nat.pow_le_pow_left (Nat.mul_le_mul_left c (max_le hm hrle)) (e+1)
+    have congruent : m ≡ r [MOD L] := hr ▸ (Nat.mod_modEq m L).symm
+    refine ⟨e+1, by omega, by omega, transfer_hit (hlen.trans bound) ?_ hb⟩
+    simpa only [mul_pow] using (((congruent.pow (e+1)).mul_left' (c^(e+1))).of_dvd hd)
+  intro left L r d hr h
+  induction left generalizing L r d with
+  | zero => exact certified hr h
+  | succ left ih =>
+    rcases Bool.or_eq_true_iff.mp h with hit | all
+    · exact certified hr hit
+    · let t := m/L%radix
+      have ht : t ∈ List.range radix := List.mem_range.mpr (Nat.mod_lt _ hp)
+      apply ih (L*radix) (r+L*t) (d+1) _ (List.all_eq_true.mp all t ht)
+      rw [Nat.mod_mul, hr]
+
+/-- The first nine powers suffice for every positive multiple of `5^6`. -/
+theorem five_pow_six (m : ℕ) (hm : 0 < m) :
+    ∃ j : ℕ, 1 ≤ j ∧ j ≤ 9 ∧ HasRepeat (((5^6)*m)^j) := by
+  exact coverPowers_sound (radix := 2) (by decide) hm 20 1 0 0 (Nat.mod_one _) (by decide +kernel)
+
+/-- The first seven powers suffice for every positive multiple of `5^10`. -/
+theorem five_pow_ten (m : ℕ) (hm : 0 < m) :
+    ∃ j : ℕ, 1 ≤ j ∧ j ≤ 7 ∧ HasRepeat (((5^10)*m)^j) := by
+  exact coverPowers_sound (radix := 2) (by decide) hm 20 1 0 0 (Nat.mod_one _) (by decide +kernel)
+
+/-- The first sixteen powers suffice for every positive multiple of `2^27`. -/
+theorem two_pow_twenty_seven (m : ℕ) (hm : 0 < m) :
+    ∃ j : ℕ, 1 ≤ j ∧ j ≤ 16 ∧ HasRepeat (((2^27)*m)^j) := by
+  exact coverPowers_sound (radix := 5) (by decide) hm 53 1 0 0 (Nat.mod_one _) (by decide +kernel)
+
+private theorem sum_descendants (xs : List ℕ) (children : ℕ → List ℕ) (f : ℕ → ℕ) :
+    ((xs.flatMap children).map f).sum =
+      (xs.map fun r => ((children r).map f).sum).sum := by
+  induction xs with
+  | nil => rfl
+  | cons a xs ih => simp [List.sum_append, ih]
+
+set_option maxHeartbeats 10000000 in
+set_option maxRecDepth 16000 in
+/-- A list of 8,524 nine-digit endings contains every possible exception to
+    the sixteen-power bound among bases at least 1000 and coprime to five. -/
+theorem nine_digit_cover :
+    ∃ residues : List ℕ, residues.length = 8524 ∧
+      ∀ n : ℕ, 1000 ≤ n → ¬ 5 ∣ n →
+        (¬ ∃ j : ℕ, 1 ≤ j ∧ j ≤ 16 ∧ HasRepeat (n^j)) →
+        n%1000000000 ∈ residues := by
+  let survivesLift := fun k r : ℕ =>
+    Nat.rec (motive := fun _ => Bool) true (fun j previous =>
+      decide (3*(j+1) < k+1 ∨ ((r^(j+1) / 10^k) % 100) % 11 ≠ 0) && previous)
+  let nextEndings := fun k r : ℕ =>
+    ((List.range 10).map fun t => r + 10^(k+1)*t).filter (fun x => survivesLift k x 16)
+  let endings : ℕ → List ℕ := Nat.rec [1,2,3,4,6,7,8,9]
+    (fun k previous => previous.flatMap (nextEndings k))
+  let descendantCount := fun k t r : ℕ =>
+    Nat.rec (motive := fun _ => ℕ → ℕ → ℕ) (fun _ _ => 1)
+      (fun _ previous pos v => ((nextEndings pos v).map (previous (pos+1))).sum) t k r
+  have survivesLift_of_forall {k r J : ℕ}
+      (h : ∀ j : ℕ, 1 ≤ j → j ≤ J → 10^(k+1) ≤ 1000^j →
+        ((r^j / 10^k) % 100) % 11 ≠ 0) : survivesLift k r J = true := by
+    induction J with
+    | zero => rfl
+    | succ J ih =>
+      apply Bool.and_eq_true_iff.mpr
+      refine ⟨decide_eq_true ?_, ih (fun j hj hJ => h j hj (by omega))⟩
+      by_cases short : 3*(J+1) < k+1
+      · exact Or.inl short
+      · apply Or.inr (h (J+1) (by omega) (by omega) ?_)
+        calc
+          10^(k+1) ≤ 10^(3*(J+1)) := Nat.pow_le_pow_right (by decide) (by omega)
+          _ = 1000^(J+1) := by rw [pow_mul]; rfl
+  have countEndings (k t : ℕ) :
+      (endings (k+t)).length = ((endings k).map (descendantCount k t)).sum := by
+    induction t generalizing k with
+    | zero =>
+      have ones (xs : List ℕ) : (xs.map fun _ => (1 : ℕ)).sum = xs.length := by
+        induction xs with
+        | nil => rfl
+        | cons a xs ih => simp [Nat.add_comm]
+      exact (ones (endings k)).symm
+    | succ t ih =>
+      rw [show k+(t+1) = (k+1)+t by omega, ih (k+1)]
+      exact sum_descendants (endings k) (nextEndings k) (descendantCount (k+1) t)
+  refine ⟨endings 8, ?_, ?_⟩
+  · -- Count the lifts of each of the 51 surviving three-digit endings separately.
+    have seeds : endings 2 = [541,861,381,581,202,702,432,932,452,952,182,682,203,403,13,513,323,423,923,963,124,624,374,874,126,626,246,746,946,376,876,196,496,696,427,927,547,947,487,987,318,818,68,568,209,709,29,369,869,389,589] := by decide +kernel
+    have totals : ([541,861,381,581,202,702,432,932,452,952,182,682,203,403,13,513,323,423,923,963,124,624,374,874,126,626,246,746,946,376,876,196,496,696,427,927,547,947,487,987,318,818,68,568,209,709,29,369,869,389,589] : List ℕ).map (descendantCount 2 6) =
+          [0,76,0,79,0,0,576,400,0,0,0,0,88,110,99,171,67,185,308,144,64,928,16,32,32,16,584,444,780,928,64,0,192,0,158,16,49,21,171,99,0,0,400,576,201,0,106,123,66,155,0] := by
+      simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true]
+      repeat' apply And.intro
+      all_goals decide +kernel
+    change (endings (2+6)).length = _
+    rw [countEndings 2 6, seeds, totals]
+    decide +kernel
+  · intro n hn h5 escape
+    have must_survive (k : ℕ) : n % 10^(k+1) ∈ endings k := by
+      induction k with
+      | zero =>
+        have units : ∀ a : Fin 10, ¬ 5 ∣ a.val → a.val ∈ endings 0 := by decide +kernel
+        apply units ⟨n % 10, Nat.mod_lt _ (by decide)⟩
+        intro h
+        exact h5 ((Nat.dvd_mod_iff (by decide : 5 ∣ 10)).mp h)
+      | succ k ih =>
+        let M := 10^(k+1)
+        let r := n % (M*10)
+        have hmod : n ≡ r [MOD M*10] := (Nat.mod_modEq _ _).symm
+        change r ∈ (endings k).flatMap _
+        apply List.mem_flatMap.mpr
+        refine ⟨n%M, ih, List.mem_filter.mpr ⟨?_, ?_⟩⟩
+        · apply List.mem_map.mpr
+          exact ⟨n / M % 10, List.mem_range.mpr (Nat.mod_lt _ (by decide)), (Nat.mod_mul (x := n)).symm⟩
+        · apply @survivesLift_of_forall k r 16
+          intro j hj hJ hlen hb
+          apply escape
+          refine ⟨j, hj, hJ, transfer_hit (hlen.trans (Nat.pow_le_pow_left hn _)) ?_ hb⟩
+          have hm : 10^k * 100 = M*10 := by simp [M, pow_succ, Nat.mul_assoc]
+          rw [hm]
+          exact hmod.pow _
+    exact must_survive 8
+
 /-- Descent for the surviving even bases. -/
-def H1 : Prop := ∀ n : ℕ, 1000 ≤ n → 2 ∣ n → ¬ 5 ∣ n →
-    (∀ e : Fin 16, ∀ i : Fin 4, 10^(i.val+1) ≤ 1000^(e.val+1) →
-      (((n%100000)^(e.val+1) / 10^i.val) % 100) % 11 ≠ 0) →
+def H1 : Prop := ∀ n : ℕ, 1000 ≤ n → 2 ∣ n → ¬ 5 ∣ n → ¬ 2^27 ∣ n →
+    (∀ e : Fin 16, ∀ i : Fin 8, 10^(i.val+1) ≤ 1000^(e.val+1) →
+      (((n%1000000000)^(e.val+1) / 10^i.val) % 100) % 11 ≠ 0) →
     ∀ k : ℕ, 17 ≤ k → k ≤ 22 → HasRepeat (n^k) →
       ∃ j : ℕ, 1 ≤ j ∧ j < k ∧ HasRepeat (n^j)
 
 /-- Descent for the surviving odd bases. -/
 def H2 : Prop := ∀ n : ℕ, 1000 ≤ n → ¬ 2 ∣ n → ¬ 5 ∣ n →
-    (∀ e : Fin 16, ∀ i : Fin 4, 10^(i.val+1) ≤ 1000^(e.val+1) →
-      (((n%100000)^(e.val+1) / 10^i.val) % 100) % 11 ≠ 0) →
+    (∀ e : Fin 16, ∀ i : Fin 8, 10^(i.val+1) ≤ 1000^(e.val+1) →
+      (((n%1000000000)^(e.val+1) / 10^i.val) % 100) % 11 ≠ 0) →
     ∀ k : ℕ, 17 ≤ k → k ≤ 22 → HasRepeat (n^k) →
       ∃ j : ℕ, 1 ≤ j ∧ j < k ∧ HasRepeat (n^j)
 
 theorem main : H1 → H2 → OMA.R_oeis_a324296_R2.H2 := by
   intro evenCase oddCase n hn k hk h22 hit
-  have finish (h : ∃ j : ℕ, 1 ≤ j ∧ j ≤ 16 ∧ HasRepeat (n^j)) :
-      ∃ j : ℕ, 1 ≤ j ∧ j < k ∧ HasRepeat (n^j) := by
-    obtain ⟨j, hj, hj16, hrep⟩ := h
+  by_cases early : ∃ j : ℕ, 1 ≤ j ∧ j ≤ 16 ∧ HasRepeat (n^j)
+  · obtain ⟨j, hj, hj16, hrep⟩ := early
     exact ⟨j, hj, by omega, hrep⟩
-  by_cases hs : n < 1000
-  · exact finish (small hn hs)
-  by_cases five : 5 ∣ n
-  · exact finish (multiples_five hn five)
-  have large : 1000 ≤ n := by omega
-  by_cases remaining : ∀ e : Fin 16, ∀ i : Fin 4, 10^(i.val+1) ≤ 1000^(e.val+1) →
-      (((n%100000)^(e.val+1)/10^i.val) % 100) % 11 ≠ 0
-  · by_cases parity : 2 ∣ n
-    · exact evenCase n large parity five remaining k hk h22 hit
-    · exact oddCase n large parity five remaining k hk h22 hit
-  push Not at remaining
-  obtain ⟨e, i, hlen, hb⟩ := remaining
-  apply finish
-  refine ⟨e.val+1, by omega, e.isLt, transfer_hit (hlen.trans (Nat.pow_le_pow_left large _)) ?_ hb⟩
-  have table : ∀ a : Fin 4, 10^a.val * 100 ∣ 100000 := by decide +kernel
-  exact (((Nat.mod_modEq n 100000).symm.pow (e.val+1)).of_dvd (table i))
+  have large : 1000 ≤ n := by
+    by_contra! hs
+    exact early (small hn hs)
+  have five : ¬ 5 ∣ n := fun hd => early (multiples_five hn hd)
+  have remaining : (∀ e : Fin 16, ∀ i : Fin 8, 10^(i.val+1) ≤ 1000^(e.val+1) →
+      (((n%1000000000)^(e.val+1) / 10^i.val) % 100) % 11 ≠ 0) := by
+    intro e i hlen hb
+    apply early
+    have table : ∀ a : Fin 8, 10^a.val*100 ∣ 1000000000 := by decide +kernel
+    have hmod := ((Nat.mod_modEq n 1000000000).symm.pow (e.val+1)).of_dvd (table i)
+    exact ⟨e.val+1, by omega, e.isLt,
+      transfer_hit (hlen.trans (Nat.pow_le_pow_left large _)) hmod hb⟩
+  by_cases even : 2 ∣ n
+  · have high : ¬ 2^27 ∣ n := by
+      rintro ⟨m, rfl⟩
+      have hm : 0 < m := by
+        by_contra! hz
+        have : m = 0 := by omega
+        simp [this] at hn
+      exact early (two_pow_twenty_seven m hm)
+    exact evenCase n large even five high remaining k hk h22 hit
+  · exact oddCase n large even five remaining k hk h22 hit
 
 end OMA.R_oeis_a324296_R2_H2_R1
