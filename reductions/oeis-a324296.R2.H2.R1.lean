@@ -7,6 +7,7 @@ Every positive multiple of 5 or of 2^27 has a repeated decimal pair among the
 first sixteen powers. The bounds improve to 13 for multiples of 25, to 9 for
 multiples of 5^6 and to 7 for multiples of 5^10. An exhaustive suffix sieve
 leaves 8,524 endings modulo 1,000,000,000. All size tests refer to genuine digits.
+The sharp bounds for all positive powers of 2 and of 5 as bases are 16 and 11.
 
 The congruence approach and the base-5 coarse exception list build on the
 computational notes of @loisperrigon on this step (note 1128129). A related
@@ -260,6 +261,64 @@ theorem nine_digit_cover :
           rw [hm]
           exact hmod.pow _
     exact must_survive 8
+
+/-- Direct verification of the bases with small exponents in a family of powers. -/
+theorem small_power_bases (b limit J positions : ℕ)
+    (checks : ∀ a : Fin limit, 0 < a.val → ∃ e : Fin J, ∃ i : Fin positions,
+      10^(i.val+1) ≤ (b^a.val)^(e.val+1) ∧
+      (((b^a.val)^(e.val+1) / 10^i.val) % 100) % 11 = 0)
+    {a : ℕ} (ha : 0 < a) (hlt : a < limit) :
+    ∃ j : ℕ, 1 ≤ j ∧ j ≤ J ∧ HasRepeat ((b^a)^j) := by
+  obtain ⟨e, i, hlen, hit⟩ := checks ⟨a,hlt⟩ ha
+  exact ⟨e.val+1, by omega, e.isLt, repeat_of_block hlen hit⟩
+
+/-- Sixteen powers suffice for every base of the form 2^a, a positive. -/
+theorem powers_of_two (a : ℕ) (ha : 0 < a) :
+    ∃ j : ℕ, 1 ≤ j ∧ j ≤ 16 ∧ HasRepeat ((2^a)^j) := by
+  by_cases h : a < 27
+  · exact small_power_bases 2 27 16 12 (by decide +kernel) ha h
+  have split : 27 + (a-27) = a := by omega
+  rw [← split, pow_add]
+  exact two_pow_twenty_seven _ (by positivity)
+
+/-- Eleven powers suffice for every base of the form 5^a, a positive. -/
+theorem powers_of_five (a : ℕ) (ha : 0 < a) :
+    ∃ j : ℕ, 1 ≤ j ∧ j ≤ 11 ∧ HasRepeat ((5^a)^j) := by
+  by_cases h : a < 10
+  · exact small_power_bases 5 10 11 12 (by decide +kernel) ha h
+  have split : 10 + (a-10) = a := by omega
+  rw [← split, pow_add]
+  obtain ⟨j, hj, h7, hit⟩ := five_pow_ten (5^(a-10)) (by positivity)
+  exact ⟨j,hj,by omega,hit⟩
+
+/-- The bounds for the powers of two and five are attained at the bases 2 and 5. -/
+theorem powers_bounds_sharp :
+    (HasRepeat (2^16) ∧ ∀ j : ℕ, 1 ≤ j → j < 16 → ¬ HasRepeat (2^j)) ∧
+    (HasRepeat (5^11) ∧ ∀ j : ℕ, 1 ≤ j → j < 11 → ¬ HasRepeat (5^j)) := by
+  have lower (b J : ℕ)
+      (checks : ∀ j : Fin J, 0 < j.val → ∀ i : Fin (Nat.digits 10 (b^j.val)).length,
+        i.val+1 < (Nat.digits 10 (b^j.val)).length →
+        (Nat.digits 10 (b^j.val)).getD i.val 0 ≠ (Nat.digits 10 (b^j.val)).getD (i.val+1) 0) :
+      ∀ j : ℕ, 1 ≤ j → j < J → ¬ HasRepeat (b^j) := by
+    rintro j hj hJ ⟨i,hlen,hit⟩
+    have hi : i < (Nat.digits 10 (b^j)).length := by omega
+    exact checks ⟨j,hJ⟩ hj ⟨i,hi⟩ hlen hit
+  exact ⟨⟨repeat_of_block (i := 2) (by decide) (by decide), lower 2 16 (by decide +kernel)⟩,
+    ⟨repeat_of_block (i := 5) (by decide) (by decide), lower 5 11 (by decide +kernel)⟩⟩
+
+/-- All bases at least two whose only possible prime factors are 2 and 5. -/
+theorem powers_of_two_times_five (a b : ℕ) (h : 2 ≤ 2^a*5^b) :
+    ∃ j : ℕ, 1 ≤ j ∧ j ≤ 16 ∧ HasRepeat ((2^a*5^b)^j) := by
+  cases b with
+  | zero =>
+    simp only [pow_zero, mul_one] at h ⊢
+    have ha : a ≠ 0 := by
+      rintro rfl
+      norm_num at h
+    exact powers_of_two a (Nat.pos_of_ne_zero ha)
+  | succ b =>
+    apply multiples_five h
+    exact ⟨2^a*5^b, by rw [pow_succ]; ac_rfl⟩
 
 /-- Descent for the surviving even bases. -/
 def H1 : Prop := ∀ n : ℕ, 1000 ≤ n → 2 ∣ n → ¬ 5 ∣ n → ¬ 2^27 ∣ n →
