@@ -61,7 +61,10 @@ theorem squarefree_ratio_le_consecutive {k m : ℕ} (hm : Squarefree m)
   have hnum : ((∑ d ∈ m.divisors, d : ℕ) : ℚ) =
       ∏ p ∈ m.primeFactors, ((p : ℚ) + 1) := by exact_mod_cast hσ
   have hden : (m : ℚ) = ∏ p ∈ m.primeFactors, (p : ℚ) := by
-    exact_mod_cast (Nat.prod_primeFactors_of_squarefree hm).symm
+    calc
+      (m : ℚ) = ((∏ p ∈ m.primeFactors, p : ℕ) : ℚ) :=
+        congrArg (fun x : ℕ => (x : ℚ)) (Nat.prod_primeFactors_of_squarefree hm).symm
+      _ = _ := Nat.cast_prod (fun p : ℕ => p) _
   let w (p : ℕ) : ℚ := 1 + 1 / (p : ℚ)
   calc
     _ = (∏ p ∈ m.primeFactors, ((p : ℚ) + 1)) /
@@ -79,10 +82,12 @@ theorem squarefree_ratio_le_consecutive {k m : ℕ} (hm : Squarefree m)
       apply Finset.prod_le_prod
       · intro i _; dsimp [w]; positivity
       · intro i _
-        apply add_le_add_left
-        apply one_div_le_one_div_of_le
-        · exact_mod_cast (Nat.prime_nth_prime (k + i.val)).pos
-        · exact_mod_cast hq i
+        have hrec : (1 : ℚ) / (q i : ℚ) ≤ 1 / (P (k + i.val) : ℚ) :=
+          one_div_le_one_div_of_le
+            (by exact_mod_cast (Nat.prime_nth_prime (k + i.val)).pos)
+            (by exact_mod_cast hq i)
+        dsimp only [w]
+        linarith
     _ = _ := Fin.prod_univ_eq_prod_range (fun j => w (P (k+j))) t
 
 /-- The upper-bound implication used in the finite reduction. -/
@@ -179,12 +184,12 @@ theorem consecutive_witness (n : ℕ) (hn : 2 ≤ n) (t : ℕ)
     constructor
     · rintro ⟨hq,hd,_⟩
       change q ∣ ∏ j ∈ Finset.range t, p j at hd
-      obtain ⟨i,hi,hqi⟩ := hq.prime.dvd_finsetProd_iff.mp hd
+      obtain ⟨i,hi,hqi⟩ := (hq.prime.dvd_finsetProd_iff p).mp hd
       exact ⟨i,hi,((Nat.prime_dvd_prime_iff_eq hq (pp i)).mp hqi).symm⟩
     · rintro ⟨i,hi,rfl⟩
       refine ⟨pp i, ?_, (dpos _).ne'⟩
       change p i ∣ ∏ j ∈ Finset.range t, p j
-      exact (pp i).prime.dvd_finsetProd_iff.mpr ⟨i, hi, dvd_rfl⟩
+      exact ((pp i).prime.dvd_finsetProd_iff p).mpr ⟨i, hi, dvd_rfl⟩
   have hmem : p 0 ∈ (D t).primeFactors := by
     rw [support]
     exact Finset.mem_image.mpr ⟨0, Finset.mem_range.mpr (by omega), rfl⟩
