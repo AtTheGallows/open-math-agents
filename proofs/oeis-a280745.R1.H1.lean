@@ -1,42 +1,32 @@
 import OMAReductions.R_oeis_a280745_R1
-import Mathlib
+
+-- Original proof: @xor2k, project PR #177352. Shortened by @AtTheGallows.
 
 open OMA.S_oeis_a280745
 
+/-- A nonzero infimum of natural numbers is attained. -/
+private theorem min_mem {s : Set ℕ} {n : ℕ} (hn : n ≠ 0) (h : n = sInf s) : n ∈ s := by
+  subst n
+  exact Nat.sInf_mem (Nat.nonempty_of_pos_sInf (Nat.pos_of_ne_zero hn))
+
 theorem OMA.solution : OMA.R_oeis_a280745_R1.H1 := by
   intro a ha k hk hp hc
-  have hright : ¬ a k ∣ a (k + 1) := hp.coprime_iff_not_dvd.mp hc
-  have hnext : a (k + 1) ≠ 0 := by
-    intro hzero
-    exact hright (hzero ▸ dvd_zero (a k))
-  -- The positive next term ensures that the infimum comes from a valid extension.
-  let candidates : Set ℕ := {v | ∃ f, Valid f ∧
-    (∀ i, 1 ≤ i → i < k + 1 → f i = a i) ∧ f (k + 1) = v}
-  have hmin : a (k + 1) = sInf candidates := ha (k + 1) (by omega)
-  have hnonempty : candidates.Nonempty := by
-    rw [Set.nonempty_iff_ne_empty]
-    intro hempty
-    exact hnext (by simpa [hempty] using hmin)
-  have hmem : a (k + 1) ∈ candidates := hmin.symm ▸ Nat.sInf_mem hnonempty
-  obtain ⟨f, ⟨hpos, hinj, hrun⟩, hprefix, hfnext⟩ := hmem
-  have hprevIndex : 1 ≤ k - 1 := by omega
-  have hfprev : f (k - 1) = a (k - 1) := hprefix (k - 1) hprevIndex (by omega)
-  have hfk : f k = a k := hprefix k (by omega) (by omega)
-  have hnotFirst : k ≠ 1 := by omega
-  have hdiv : a k ∣ a (k - 1) := by
-    have h := hrun k (by omega) (a k) hp (hfk.symm ▸ dvd_refl (a k))
-    rw [if_neg hnotFirst, hfprev, hfnext] at h
-    exact (Xor.or h).resolve_right hright
-  have hprevPos : 0 < a (k - 1) := hfprev ▸ hpos (k - 1) hprevIndex
-  have hdistinct : a (k - 1) ≠ a k := by
-    intro heq
-    have heqIndex := hinj (k - 1) k hprevIndex (by omega) (by rw [hfprev, hfk, heq])
+  -- The nonzero minimum is realised by a valid extension of this prefix.
+  have hr := hp.coprime_iff_not_dvd.mp hc
+  obtain ⟨f, ⟨pos, inj, run⟩, agree, lastEq⟩ :=
+    min_mem (n := a (k + 1)) (fun h => hr (by simp [h])) (ha (k + 1) (by omega))
+  have prev := agree (k - 1) (by omega) (by omega)
+  have curr := agree k (by omega) (by omega)
+  -- The prime cannot divide the right neighbour, so the length-two run goes left.
+  have h := run k (by omega) (a k) hp (by simp [curr])
+  rw [if_neg (show k ≠ 1 by omega), prev, lastEq] at h
+  obtain ⟨j, hj⟩ := (Xor.or h).resolve_right hr
+  have positive := pos (k - 1) (by omega)
+  have different : f (k - 1) ≠ f k := fun he => by
+    have := inj (k - 1) k (by omega) (by omega) he
     omega
-  obtain ⟨j, hj⟩ := hdiv
-  have hj0 : j ≠ 0 := by
-    intro hzero
-    exact (ne_of_gt hprevPos) (by simpa [hzero] using hj)
-  have hj1 : j ≠ 1 := by
-    intro hone
-    exact hdistinct (by simpa [hone] using hj)
-  exact ⟨j, by omega, hj.trans (Nat.mul_comm _ _)⟩
+  rw [prev] at positive different
+  rw [curr] at different
+  -- The left neighbour is positive and differs from the prime, excluding 0 and 1.
+  refine ⟨j, ?_, hj.trans (Nat.mul_comm _ _)⟩
+  rcases j with _ | _ | j <;> simp_all
