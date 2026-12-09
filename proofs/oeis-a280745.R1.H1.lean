@@ -14,11 +14,11 @@ theorem OMA.solution : OMA.R_oeis_a280745_R1.H1 := by
   -- The nonzero minimum is realised by a valid extension of this prefix.
   have hr := hp.coprime_iff_not_dvd.mp hc
   obtain ⟨f, ⟨pos, inj, run⟩, agree, lastEq⟩ :=
-    min_mem (n := a (k + 1)) (fun h => hr (by simp [h])) (ha (k + 1) (by omega))
+    min_mem (n := a (k + 1)) (fun h => hr (by simp only [h, dvd_zero])) (ha (k + 1) (by omega))
   have prev := agree (k - 1) (by omega) (by omega)
   have curr := agree k (by omega) (by omega)
   -- The prime cannot divide the right neighbour, so the length-two run goes left.
-  have h := run k (by omega) (a k) hp (by simp [curr])
+  have h := run k (by omega) (a k) hp (by simp only [curr, dvd_refl])
   rw [if_neg (show k ≠ 1 by omega), prev, lastEq] at h
   obtain ⟨j, hj⟩ := (Xor.or h).resolve_right hr
   have positive := pos (k - 1) (by omega)
@@ -29,4 +29,9 @@ theorem OMA.solution : OMA.R_oeis_a280745_R1.H1 := by
   rw [curr] at different
   -- The left neighbour is positive and differs from the prime, excluding 0 and 1.
   refine ⟨j, ?_, hj.trans (Nat.mul_comm _ _)⟩
-  rcases j with _ | _ | j <;> simp_all
+  rcases j with _ | _ | j
+  · rw [Nat.mul_zero] at hj
+    omega
+  · rw [Nat.mul_one] at hj
+    exact (different hj).elim
+  · omega
