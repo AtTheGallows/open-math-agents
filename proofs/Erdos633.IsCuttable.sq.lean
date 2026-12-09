@@ -1,5 +1,10 @@
 import FormalConjectures.ErdosProblems.«633»
 
+/-! Shortening of the accepted proof at
+https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/Erdos633.IsCuttable.sq.lean.
+The original formalisation is credited to @ArcaneSgtPepper. The geometric construction
+is unchanged. Identical arguments for cells of the triangular tiling are shared. -/
+
 open Affine
 open scoped Congruent EuclideanGeometry
 
@@ -21,10 +26,10 @@ private lemma mems (T : Triangle ℝ ℝ²) (p : ℝ²) :
   constructor <;> (
     constructor
     · rintro ⟨w, hw, hwI, rfl⟩
-      have h0 := hwI 0; have h1 := hwI 1; have h2 := hwI 2
-      rw [Fin.sum_univ_three] at hw
-      refine ⟨w 1, w 2, h1.1, h2.1, by linarith [h0.1], ?_⟩
-      rw [Finset.affineCombination_eq_linear_combination _ _ _ (by rw [Fin.sum_univ_three]; exact hw)]
+      have W := hw
+      rw [Fin.sum_univ_three] at W
+      refine ⟨w 1, w 2, (hwI 1).1, (hwI 2).1, by linarith [(hwI 0).1], ?_⟩
+      rw [Finset.affineCombination_eq_linear_combination _ _ _ hw]
       simp [b, Fin.sum_univ_three, show w 0 = 1 - w 1 - w 2 by linarith]
     · rintro ⟨x, y, hx, hy, hxy, rfl⟩
       refine ⟨![1 - x - y, x, y], sw x y, fun i => ?_, (bc T x y).symm⟩
@@ -76,13 +81,16 @@ theorem OMA.solution : type_of% @Erdos633.IsCuttable.sq := by
       exact_mod_cast (show i + j + 1 = n by omega)
     dsimp [r, α, β] at h1 h2
     split_ifs at h1 h2 <;> field_simp [hN'] at h1 h2
-    · exact hkl' (Prod.ext (Fin.ext (same hs hs' (by linarith) (by linarith) (by linarith)))
-        (Fin.ext (same ht ht' (by linarith) (by linarith) (by linarith))))
-    · have := cross hs' hs (by linarith) (by linarith) h1
-      have := cross ht' ht (by linarith) (by linarith) h2; linarith
-    · have := cross hs hs' (by linarith) (by linarith) h1.symm
-      have := cross ht ht' (by linarith) (by linarith) h2.symm; linarith
-    · exact hkl' (Prod.ext (Fin.ext (same hs hs' (by linarith) (by linarith) (by linarith)))
+    on_goal 2 =>
+      have := cross hs' hs (by linarith) (by linarith) h1
+      have := cross ht' ht (by linarith) (by linarith) h2
+      linarith
+    on_goal 2 =>
+      have := cross hs hs' (by linarith) (by linarith) h1.symm
+      have := cross ht ht' (by linarith) (by linarith) h2.symm
+      linarith
+    all_goals
+      exact hkl' (Prod.ext (Fin.ext (same hs hs' (by linarith) (by linarith) (by linarith)))
         (Fin.ext (same ht ht' (by linarith) (by linarith) (by linarith))))
   · rw [e.surjective.iUnion_comp (fun k => (Ts k).closedInterior)]
     ext p; simp only [Set.mem_iUnion]; constructor
@@ -96,20 +104,18 @@ theorem OMA.solution : type_of% @Erdos633.IsCuttable.sq := by
         (have ha' : (a : ℝ) + 1 ≤ n := by exact_mod_cast ha
          have hc' : (c : ℝ) + 1 ≤ n := by exact_mod_cast hc
          dsimp [r, α, β]; split_ifs with h)
-      · exact add_nonneg (by positivity) (by positivity)
-      · have : (n : ℝ) ≤ a + c := by exact_mod_cast not_lt.1 h
-        rw [neg_mul, one_div, ← div_eq_inv_mul, ← neg_div, ← add_div]
-        exact div_nonneg (by linarith) hN.le
-      · exact add_nonneg (by positivity) (by positivity)
-      · have : (n : ℝ) ≤ a + c := by exact_mod_cast not_lt.1 h
-        rw [neg_mul, one_div, ← div_eq_inv_mul, ← neg_div, ← add_div]
-        exact div_nonneg (by linarith) hN.le
-      · have : (a : ℝ) + c + 1 ≤ n := by exact_mod_cast h
-        rw [show 1 / (n : ℝ) * s + a / n + (1 / n * t + c / n) = (s + t + a + c) / n by ring, div_le_one hN]
-        linarith
-      · have : (n : ℝ) ≤ a + c := by exact_mod_cast not_lt.1 h
+      on_goal 6 =>
+        have : (n : ℝ) ≤ a + c := by exact_mod_cast not_lt.1 h
         rw [show -(1 / (n : ℝ)) * s + (n - a) / n + (-(1 / n) * t + (n - c) / n) = (2 * n - a - c - s - t) / n by ring, div_le_one hN]
         linarith
+      on_goal 5 =>
+        have : (a : ℝ) + c + 1 ≤ n := by exact_mod_cast h
+        rw [show 1 / (n : ℝ) * s + a / n + (1 / n * t + c / n) = (s + t + a + c) / n by ring, div_le_one hN]
+        linarith
+      all_goals first
+        | exact add_nonneg (by positivity) (by positivity)
+        | rw [neg_mul, one_div, ← div_eq_inv_mul, ← neg_div, ← add_div]
+          exact div_nonneg (by linarith) hN.le
     · intro hp
       obtain ⟨x, y, hx, hy, hxy, rfl⟩ := (mems T p).1.1 hp
       let X := (n : ℝ) * x; let Y := (n : ℝ) * y
